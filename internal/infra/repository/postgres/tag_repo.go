@@ -3,154 +3,139 @@ package repository
 import (
 	"KaldalisCMS/internal/core"
 	"KaldalisCMS/internal/core/entity"
+	"KaldalisCMS/internal/infra/model"
 	"context"
-	"strings"
-	"sync"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 )
 
-// InMemoryTagRepository is a temporary repository implementation for tests/smoke runs.
-//
-// NOTE: This is NOT intended for production use.
-type InMemoryTagRepository struct {
-	mu     sync.RWMutex
-	nextID uint
-	byID   map[uint]entity.Tag
-}
+// --- Mapper Functions ---
 
-var _ core.TagRepository = (*InMemoryTagRepository)(nil)
-
-func NewInMemoryTagRepository() *InMemoryTagRepository {
-	return &InMemoryTagRepository{
-		nextID: 1,
-		byID:   make(map[uint]entity.Tag),
+func tagToEntity(m model.Tag) entity.Tag {
+	return entity.Tag{
+		ID:   m.ID,
+		Name: m.Name,
+		Slug: m.Slug,
 	}
 }
 
-func (r *InMemoryTagRepository) Create(ctx context.Context, tag entity.Tag) (entity.Tag, error) {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	tag.Name = strings.TrimSpace(tag.Name)
-	if tag.Name == "" {
-		return entity.Tag{}, core.ErrInvalidInput
+func tagToModel(e entity.Tag) model.Tag {
+	return model.Tag{
+		ID:   e.ID,
+		Name: e.Name,
+		Slug: e.Slug,
 	}
-	tag.Slug = strings.TrimSpace(tag.Slug)
+}
 
-	for _, existing := range r.byID {
-		if strings.EqualFold(existing.Name, tag.Name) {
+func tagsToEntities(tagModels []model.Tag) []entity.Tag {
+	out := make([]entity.Tag, len(tagModels))
+	for i, m := range tagModels {
+		out[i] = tagToEntity(m)
+	}
+	return out
+}
+
+type TagRepository struct {
+	db *gorm.DB
+}
+
+var _ core.TagRepository = (*TagRepository)(nil)
+
+func NewTagRepository(db *gorm.DB) *TagRepository {
+	return &TagRepository{db: db}
+}
+
+func (r *TagRepository) Create(ctx context.Context, tag entity.Tag) (entity.Tag, error) {
+	tagModel := tagToModel(tag)
+	if err := r.db.WithContext(ctx).Create(&tagModel).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return entity.Tag{}, core.ErrDuplicate
 		}
-		if tag.Slug != "" && existing.Slug == tag.Slug {
-			return entity.Tag{}, core.ErrDuplicate
+		return entity.Tag{}, fmt.Errorf("tag_repository.Create: %w", err)
+	}
+	return tagToEntity(tagModel), nil
+}
+
+func (r *TagRepository) GetAll(ctx context.Context) ([]entity.Tag, error) {
+	var tagModels []model.Tag
+	if err := r.db.WithContext(ctx).Find(&tagModels).Error; err != nil {
+		return nil, fmt.Errorf("tag_repository.GetAll: %w", err)
+	}
+	return tagsToEntities(tagModels), nil
+}
+
+func (r *TagRepository) GetByID(ctx context.Context, id uint) (entity.Tag, error) {
+	var tagModel model.Tag
+	if err := r.db.WithContext(ctx).First(&tagModel, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return entity.Tag{}, core.ErrNotFound
 		}
+		return entity.Tag{}, fmt.Errorf("tag_repository.GetByID: %w", err)
 	}
-
-	tag.ID = r.nextID
-	r.nextID++
-	r.byID[tag.ID] = tag
-	return tag, nil
+	return tagToEntity(tagModel), nil
 }
 
-func (r *InMemoryTagRepository) GetAll(ctx context.Context) ([]entity.Tag, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	res := make([]entity.Tag, 0, len(r.byID))
-	for _, t := range r.byID {
-		res = append(res, t)
-	}
-	return res, nil
-}
-
-func (r *InMemoryTagRepository) GetByID(ctx context.Context, id uint) (entity.Tag, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	t, ok := r.byID[id]
-	if !ok {
-		return entity.Tag{}, core.ErrNotFound
-	}
-	return t, nil
-}
-
-func (r *InMemoryTagRepository) IsSlugExists(ctx context.Context, slug string) (bool, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	if slug == "" {
-		return false, nil
-	}
-	for _, t := range r.byID {
-		if t.Slug == slug {
-			return true, nil
+func (r *TagRepository) GetByName(ctx context.Context, name string) (entity.Tag, error) {
+	var tagModel model.Tag
+	if err := r.db.WithContext(ctx).Where("name = ?", name).First(&tagModel).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return entity.Tag{}, core.ErrNotFound
 		}
+		return entity.Tag{}, fmt.Errorf("tag_repository.GetByName: %w", err)
 	}
-	return false, nil
+	return tagToEntity(tagModel), nil
 }
 
-func (r *InMemoryTagRepository) GetByName(ctx context.Context, name string) (entity.Tag, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return entity.Tag{}, core.ErrInvalidInput
+func (r *TagRepository) IsSlugExists(ctx context.Context, slug string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Tag{}).Where("slug = ?", slug).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("tag_repository.IsSlugExists: %w", err)
 	}
-	for _, t := range r.byID {
-		if strings.EqualFold(t.Name, name) {
-			return t, nil
-		}
-	}
-	return entity.Tag{}, core.ErrNotFound
+	return count > 0, nil
 }
 
-func (r *InMemoryTagRepository) Update(ctx context.Context, tag entity.Tag) (entity.Tag, error) {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
+func (r *TagRepository) Update(ctx context.Context, tag entity.Tag) (entity.Tag, error) {
 	if tag.ID == 0 {
 		return entity.Tag{}, core.ErrInvalidInput
 	}
 
-	existing, ok := r.byID[tag.ID]
-	if !ok {
+	updates := map[string]any{}
+	if tag.Name != "" {
+		updates["name"] = tag.Name
+	}
+	if tag.Slug != "" {
+		updates["slug"] = tag.Slug
+	}
+
+	if len(updates) == 0 {
+		return r.GetByID(ctx, tag.ID)
+	}
+
+	res := r.db.WithContext(ctx).Model(&model.Tag{}).Where("id = ?", tag.ID).Updates(updates)
+	if res.Error != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(res.Error, &pgErr) && pgErr.Code == "23505" {
+			return entity.Tag{}, core.ErrDuplicate
+		}
+		return entity.Tag{}, fmt.Errorf("tag_repository.Update: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
 		return entity.Tag{}, core.ErrNotFound
 	}
-
-	// only update Name when provided
-	if tag.Name != "" {
-		name := strings.TrimSpace(tag.Name)
-		if name == "" {
-			return entity.Tag{}, core.ErrInvalidInput
-		}
-
-		for id, t := range r.byID {
-			if id != tag.ID && strings.EqualFold(t.Name, name) {
-				return entity.Tag{}, core.ErrDuplicate
-			}
-		}
-
-		existing.Name = name
-	}
-
-	r.byID[tag.ID] = existing
-	return existing, nil
+	return r.GetByID(ctx, tag.ID)
 }
 
-func (r *InMemoryTagRepository) Delete(ctx context.Context, id uint) error {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if _, ok := r.byID[id]; !ok {
+func (r *TagRepository) Delete(ctx context.Context, id uint) error {
+	res := r.db.WithContext(ctx).Delete(&model.Tag{}, id)
+	if res.Error != nil {
+		return fmt.Errorf("tag_repository.Delete: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
 		return core.ErrNotFound
 	}
-	delete(r.byID, id)
 	return nil
 }

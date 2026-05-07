@@ -3,153 +3,139 @@ package repository
 import (
 	"KaldalisCMS/internal/core"
 	"KaldalisCMS/internal/core/entity"
+	"KaldalisCMS/internal/infra/model"
 	"context"
-	"strings"
-	"sync"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 )
 
-// InMemoryCategoryRepository is a temporary repository implementation for tests/smoke runs.
-//
-// NOTE: This is NOT intended for production use.
-type InMemoryCategoryRepository struct {
-	mu     sync.RWMutex
-	nextID uint
-	byID   map[uint]entity.Category
-}
+// --- Mapper Functions ---
 
-var _ core.CategoryRepository = (*InMemoryCategoryRepository)(nil)
-
-func NewInMemoryCategoryRepository() *InMemoryCategoryRepository {
-	return &InMemoryCategoryRepository{
-		nextID: 1,
-		byID:   make(map[uint]entity.Category),
+func categoryToEntity(m model.Category) entity.Category {
+	return entity.Category{
+		ID:   m.ID,
+		Name: m.Name,
+		Slug: m.Slug,
 	}
 }
 
-func (r *InMemoryCategoryRepository) Create(ctx context.Context, category entity.Category) (entity.Category, error) {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	category.Name = strings.TrimSpace(category.Name)
-	if category.Name == "" {
-		return entity.Category{}, core.ErrInvalidInput
+func categoryToModel(e entity.Category) model.Category {
+	return model.Category{
+		ID:   e.ID,
+		Name: e.Name,
+		Slug: e.Slug,
 	}
-	category.Slug = strings.TrimSpace(category.Slug)
+}
 
-	for _, existing := range r.byID {
-		if strings.EqualFold(existing.Name, category.Name) {
+func categoriesToEntities(categoryModels []model.Category) []entity.Category {
+	out := make([]entity.Category, len(categoryModels))
+	for i, m := range categoryModels {
+		out[i] = categoryToEntity(m)
+	}
+	return out
+}
+
+type CategoryRepository struct {
+	db *gorm.DB
+}
+
+var _ core.CategoryRepository = (*CategoryRepository)(nil)
+
+func NewCategoryRepository(db *gorm.DB) *CategoryRepository {
+	return &CategoryRepository{db: db}
+}
+
+func (r *CategoryRepository) Create(ctx context.Context, category entity.Category) (entity.Category, error) {
+	categoryModel := categoryToModel(category)
+	if err := r.db.WithContext(ctx).Create(&categoryModel).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return entity.Category{}, core.ErrDuplicate
 		}
-		if category.Slug != "" && existing.Slug == category.Slug {
-			return entity.Category{}, core.ErrDuplicate
+		return entity.Category{}, fmt.Errorf("category_repository.Create: %w", err)
+	}
+	return categoryToEntity(categoryModel), nil
+}
+
+func (r *CategoryRepository) GetAll(ctx context.Context) ([]entity.Category, error) {
+	var categoryModels []model.Category
+	if err := r.db.WithContext(ctx).Find(&categoryModels).Error; err != nil {
+		return nil, fmt.Errorf("category_repository.GetAll: %w", err)
+	}
+	return categoriesToEntities(categoryModels), nil
+}
+
+func (r *CategoryRepository) GetByID(ctx context.Context, id uint) (entity.Category, error) {
+	var categoryModel model.Category
+	if err := r.db.WithContext(ctx).First(&categoryModel, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return entity.Category{}, core.ErrNotFound
 		}
+		return entity.Category{}, fmt.Errorf("category_repository.GetByID: %w", err)
 	}
-
-	category.ID = r.nextID
-	r.nextID++
-	r.byID[category.ID] = category
-	return category, nil
+	return categoryToEntity(categoryModel), nil
 }
 
-func (r *InMemoryCategoryRepository) GetAll(ctx context.Context) ([]entity.Category, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	res := make([]entity.Category, 0, len(r.byID))
-	for _, c := range r.byID {
-		res = append(res, c)
-	}
-	return res, nil
-}
-
-func (r *InMemoryCategoryRepository) GetByID(ctx context.Context, id uint) (entity.Category, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	c, ok := r.byID[id]
-	if !ok {
-		return entity.Category{}, core.ErrNotFound
-	}
-	return c, nil
-}
-
-func (r *InMemoryCategoryRepository) IsSlugExists(ctx context.Context, slug string) (bool, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	if slug == "" {
-		return false, nil
-	}
-	for _, c := range r.byID {
-		if c.Slug == slug {
-			return true, nil
+func (r *CategoryRepository) GetByName(ctx context.Context, name string) (entity.Category, error) {
+	var categoryModel model.Category
+	if err := r.db.WithContext(ctx).Where("name = ?", name).First(&categoryModel).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return entity.Category{}, core.ErrNotFound
 		}
+		return entity.Category{}, fmt.Errorf("category_repository.GetByName: %w", err)
 	}
-	return false, nil
+	return categoryToEntity(categoryModel), nil
 }
 
-func (r *InMemoryCategoryRepository) GetByName(ctx context.Context, name string) (entity.Category, error) {
-	_ = ctx
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return entity.Category{}, core.ErrInvalidInput
+func (r *CategoryRepository) IsSlugExists(ctx context.Context, slug string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Category{}).Where("slug = ?", slug).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("category_repository.IsSlugExists: %w", err)
 	}
-	for _, c := range r.byID {
-		if strings.EqualFold(c.Name, name) {
-			return c, nil
-		}
-	}
-	return entity.Category{}, core.ErrNotFound
+	return count > 0, nil
 }
 
-func (r *InMemoryCategoryRepository) Update(ctx context.Context, category entity.Category) (entity.Category, error) {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
+func (r *CategoryRepository) Update(ctx context.Context, category entity.Category) (entity.Category, error) {
 	if category.ID == 0 {
 		return entity.Category{}, core.ErrInvalidInput
 	}
 
-	existing, ok := r.byID[category.ID]
-	if !ok {
+	updates := map[string]any{}
+	if category.Name != "" {
+		updates["name"] = category.Name
+	}
+	if category.Slug != "" {
+		updates["slug"] = category.Slug
+	}
+
+	if len(updates) == 0 {
+		return r.GetByID(ctx, category.ID)
+	}
+
+	res := r.db.WithContext(ctx).Model(&model.Category{}).Where("id = ?", category.ID).Updates(updates)
+	if res.Error != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(res.Error, &pgErr) && pgErr.Code == "23505" {
+			return entity.Category{}, core.ErrDuplicate
+		}
+		return entity.Category{}, fmt.Errorf("category_repository.Update: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
 		return entity.Category{}, core.ErrNotFound
 	}
-
-	if category.Name != "" {
-		name := strings.TrimSpace(category.Name)
-		if name == "" {
-			return entity.Category{}, core.ErrInvalidInput
-		}
-
-		for id, c := range r.byID {
-			if id != category.ID && strings.EqualFold(c.Name, name) {
-				return entity.Category{}, core.ErrDuplicate
-			}
-		}
-
-		existing.Name = name
-	}
-
-	r.byID[category.ID] = existing
-	return existing, nil
+	return r.GetByID(ctx, category.ID)
 }
 
-func (r *InMemoryCategoryRepository) Delete(ctx context.Context, id uint) error {
-	_ = ctx
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if _, ok := r.byID[id]; !ok {
+func (r *CategoryRepository) Delete(ctx context.Context, id uint) error {
+	res := r.db.WithContext(ctx).Delete(&model.Category{}, id)
+	if res.Error != nil {
+		return fmt.Errorf("category_repository.Delete: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
 		return core.ErrNotFound
 	}
-	delete(r.byID, id)
 	return nil
 }
