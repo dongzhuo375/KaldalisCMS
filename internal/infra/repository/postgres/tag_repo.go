@@ -35,10 +35,13 @@ func (r *InMemoryTagRepository) Create(ctx context.Context, tag entity.Tag) (ent
 	if tag.Name == "" {
 		return entity.Tag{}, core.ErrInvalidInput
 	}
+	tag.Slug = strings.TrimSpace(tag.Slug)
 
-	// uniqueness check by name
 	for _, existing := range r.byID {
 		if strings.EqualFold(existing.Name, tag.Name) {
+			return entity.Tag{}, core.ErrDuplicate
+		}
+		if tag.Slug != "" && existing.Slug == tag.Slug {
 			return entity.Tag{}, core.ErrDuplicate
 		}
 	}
@@ -71,6 +74,22 @@ func (r *InMemoryTagRepository) GetByID(ctx context.Context, id uint) (entity.Ta
 		return entity.Tag{}, core.ErrNotFound
 	}
 	return t, nil
+}
+
+func (r *InMemoryTagRepository) IsSlugExists(ctx context.Context, slug string) (bool, error) {
+	_ = ctx
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	if slug == "" {
+		return false, nil
+	}
+	for _, t := range r.byID {
+		if t.Slug == slug {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (r *InMemoryTagRepository) GetByName(ctx context.Context, name string) (entity.Tag, error) {

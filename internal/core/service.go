@@ -39,3 +39,13 @@ type TagService interface {
 	Update(ctx context.Context, tag entity.Tag) (entity.Tag, error)
 	Delete(ctx context.Context, id uint) error
 }
+
+// CategoryService defines category-related business operations.
+type CategoryService interface {
+	Create(ctx context.Context, category entity.Category) (entity.Category, error)
+	GetAll(ctx context.Context) ([]entity.Category, error)
+	GetByID(ctx context.Context, id uint) (entity.Category, error)
+	GetByName(ctx context.Context, name string) (entity.Category, error)
+	Update(ctx context.Context, category entity.Category) (entity.Category, error)
+	Delete(ctx context.Context, id uint) error
+}
