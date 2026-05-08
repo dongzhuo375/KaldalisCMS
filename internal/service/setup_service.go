@@ -227,8 +227,12 @@ func (s *SetupService) Install(cfg SetupConfig) error {
 			{"admin", "post", "unpublish"},
 			{"admin", "post", "delete"},
 			{"admin", "/api/v1/media", "POST"},
+			{"admin", "/api/v1/tags", "GET"},
+			{"admin", "/api/v1/tags/:id", "GET"},
 			{"admin", "/api/v1/tags", "POST"},
 			{"admin", "/api/v1/tags/:id", "PUT"},
+			{"admin", "/api/v1/categories", "GET"},
+			{"admin", "/api/v1/categories/:id", "GET"},
 			{"admin", "/api/v1/categories", "POST"},
 			{"admin", "/api/v1/categories/:id", "PUT"},
 		}
@@ -256,6 +260,10 @@ func (s *SetupService) Install(cfg SetupConfig) error {
 			{"user", "post:draft", "read:own"},
 			{"user", "post:draft", "update:own"},
 			{"user", "/api/v1/media", "GET"},
+			{"user", "/api/v1/tags", "GET"},
+			{"user", "/api/v1/tags/:id", "GET"},
+			{"user", "/api/v1/categories", "GET"},
+			{"user", "/api/v1/categories/:id", "GET"},
 		}
 		enforcer.AddPolicies(userRules)
 
@@ -267,6 +275,10 @@ func (s *SetupService) Install(cfg SetupConfig) error {
 		if cfg.AllowAnonymousRead {
 			enforcer.AddPolicy("anonymous", "/api/v1/posts", "GET")
 			enforcer.AddPolicy("anonymous", "/api/v1/posts/:id", "GET")
+			enforcer.AddPolicy("anonymous", "/api/v1/tags", "GET")
+			enforcer.AddPolicy("anonymous", "/api/v1/tags/:id", "GET")
+			enforcer.AddPolicy("anonymous", "/api/v1/categories", "GET")
+			enforcer.AddPolicy("anonymous", "/api/v1/categories/:id", "GET")
 		}
 
 		// 4. [Inheritance] - 角色继承

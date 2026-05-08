@@ -74,6 +74,22 @@ func ensurePostWorkflowPolicies(enforcer *casbin.Enforcer) {
 		{"user", "post:draft", "list:own"},
 		{"user", "post:draft", "read:own"},
 		{"user", "post:draft", "update:own"},
+
+		// tag/category route policies — admin 写、admin+user 读
+		{"admin", "/api/v1/tags", "POST"},
+		{"admin", "/api/v1/tags/:id", "PUT"},
+		{"admin", "/api/v1/tags/:id", "DELETE"},
+		{"admin", "/api/v1/categories", "POST"},
+		{"admin", "/api/v1/categories/:id", "PUT"},
+		{"admin", "/api/v1/categories/:id", "DELETE"},
+		{"admin", "/api/v1/tags", "GET"},
+		{"admin", "/api/v1/tags/:id", "GET"},
+		{"admin", "/api/v1/categories", "GET"},
+		{"admin", "/api/v1/categories/:id", "GET"},
+		{"user", "/api/v1/tags", "GET"},
+		{"user", "/api/v1/tags/:id", "GET"},
+		{"user", "/api/v1/categories", "GET"},
+		{"user", "/api/v1/categories/:id", "GET"},
 	}
 
 	for _, rule := range rules {
@@ -126,6 +142,14 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, s
 	adminPostAPI := v1.NewAdminPostAPI(postService)
 	ensurePostWorkflowPolicies(enforcer)
 
+	tagRepo := repository.NewTagRepository(db)
+	tagService := service.NewTagService(tagRepo)
+	tagAPI := v1.NewTagAPI(tagService)
+
+	categoryRepo := repository.NewCategoryRepository(db)
+	categoryService := service.NewCategoryService(categoryRepo)
+	categoryAPI := v1.NewCategoryAPI(categoryService)
+
 	userRepo := repository.NewUserRepository(db)
 	userService := service.NewUserService(userRepo)
 	sessionMgr := auth.NewSessionManager(authCfg)
@@ -162,6 +186,8 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, s
 		{
 			public.GET("/posts", publicPostAPI.GetPosts)
 			public.GET("/posts/:id", publicPostAPI.GetPostByID)
+			tagAPI.RegisterPublicRoutes(public)
+			categoryAPI.RegisterPublicRoutes(public)
 		}
 
 		protected := apiV1.Group("/")
@@ -181,6 +207,8 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, s
 			adminPosts.DELETE("/posts/:id", adminPostAPI.DeletePost)
 
 			mediaAPI.RegisterRoutes(protected)
+			tagAPI.RegisterAdminRoutes(protected)
+			categoryAPI.RegisterAdminRoutes(protected)
 		}
 	}
 

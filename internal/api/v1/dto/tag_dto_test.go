@@ -7,10 +7,13 @@ import (
 )
 
 func TestCreateTagRequest_ToEntity(t *testing.T) {
-	r := &CreateTagRequest{Name: "go"}
+	r := &CreateTagRequest{Name: "go", Slug: "go-lang"}
 	got := r.ToEntity()
 	if got.Name != "go" {
 		t.Fatalf("name: %q", got.Name)
+	}
+	if got.Slug != "go-lang" {
+		t.Fatalf("slug: %q", got.Slug)
 	}
 }
 
@@ -30,8 +33,8 @@ func TestUpdateTagRequest_ToEntity(t *testing.T) {
 }
 
 func TestToTagResponse(t *testing.T) {
-	got := ToTagResponse(entity.Tag{ID: 1, Name: "go"})
-	if got.ID != 1 || got.Name != "go" {
+	got := ToTagResponse(entity.Tag{ID: 1, Name: "go", Slug: "go"})
+	if got.ID != 1 || got.Name != "go" || got.Slug != "go" {
 		t.Fatalf("unexpected: %+v", got)
 	}
 }
