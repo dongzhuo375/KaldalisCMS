@@ -126,12 +126,6 @@ type AuthorResponse struct {
 	Username string `json:"username"`
 }
 
-// CategoryResponse is the DTO for post category.
-type CategoryResponse struct {
-	ID   uint   `json:"id"`
-	Name string `json:"name"`
-}
-
 // ToPostResponse converts an entity.Post to a PostResponse DTO.
 func ToPostResponse(post *entity.Post) *PostResponse {
 	if post == nil {
@@ -154,20 +148,12 @@ func ToPostResponse(post *entity.Post) *PostResponse {
 	}
 
 	if post.CategoryID != nil {
-		res.Category = &CategoryResponse{
-			ID:   post.Category.ID,
-			Name: post.Category.Name,
-		}
+		c := ToCategoryResponse(post.Category)
+		res.Category = &c
 	}
 
 	if len(post.Tags) > 0 {
-		res.Tags = make([]TagResponse, len(post.Tags))
-		for i, tag := range post.Tags {
-			res.Tags[i] = TagResponse{
-				ID:   tag.ID,
-				Name: tag.Name,
-			}
-		}
+		res.Tags = ToTagListResponse(post.Tags)
 	}
 
 	return res

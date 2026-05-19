@@ -52,6 +52,18 @@ type TagRepository interface {
 	GetAll(ctx context.Context) ([]entity.Tag, error)
 	GetByID(ctx context.Context, id uint) (entity.Tag, error)
 	GetByName(ctx context.Context, name string) (entity.Tag, error)
+	IsSlugExists(ctx context.Context, slug string) (bool, error)
 	Update(ctx context.Context, tag entity.Tag) (entity.Tag, error)
+	Delete(ctx context.Context, id uint) error
+}
+
+// CategoryRepository defines the interface for category persistence.
+type CategoryRepository interface {
+	Create(ctx context.Context, category entity.Category) (entity.Category, error)
+	GetAll(ctx context.Context) ([]entity.Category, error)
+	GetByID(ctx context.Context, id uint) (entity.Category, error)
+	GetByName(ctx context.Context, name string) (entity.Category, error)
+	IsSlugExists(ctx context.Context, slug string) (bool, error)
+	Update(ctx context.Context, category entity.Category) (entity.Category, error)
 	Delete(ctx context.Context, id uint) error
 }
