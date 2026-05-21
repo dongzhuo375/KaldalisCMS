@@ -38,14 +38,26 @@ type rawConfig struct {
 	SameSite   int           `mapstructure:"same_site"`
 }
 
-// LoadConfig 负责转换业务config
+// LoadConfig 把 viper 中 jwt.* 子树映射成业务 Config。
+//
+// 使用 UnmarshalKey 而非 Sub：Sub 返回的子 viper 不会继承父 viper 的
+// AutomaticEnv / BindEnv 绑定；同时当 jwt 子树整体不存在时，UnmarshalKey
+// 也不会 panic（Sub 此时返回 nil）。
+//
+// 已知 viper 坑：UnmarshalKey/Sub.Unmarshal 仅遍历内存中的 config 树
+// （yaml + SetDefault + viper.Set 的值），不会主动回查 AutomaticEnv/BindEnv
+// 绑定的环境变量。因此对生产可能通过 env 注入的敏感字段（jwt.secret）
+// 之后用 GetString 显式覆盖一次——GetString 会走 env 优先级解析。
 func LoadConfig(v *viper.Viper) (*Config, error) {
+	if v == nil {
+		return &Config{}, nil
+	}
 	var raw rawConfig
-
-	sub := v.Sub("jwt")
-
-	if err := sub.Unmarshal(&raw); err != nil {
+	if err := v.UnmarshalKey("jwt", &raw); err != nil {
 		return nil, err
+	}
+	if envSecret := v.GetString("jwt.secret"); envSecret != "" {
+		raw.Secret = envSecret
 	}
 
 	return &Config{

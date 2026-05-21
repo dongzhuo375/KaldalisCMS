@@ -10,7 +10,6 @@ import (
 
 	"context"
 	"log"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -84,7 +83,11 @@ func ensurePostWorkflowPolicies(enforcer *casbin.Enforcer) {
 }
 
 // NewAppRouter initializes the router for the fully functional application.
-func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, swaggerOpts SwaggerOptions) *gin.Engine {
+//
+// 媒体相关配置统一由 mediaOpts 注入（来自 AppConfig.Media，可被 viper 的
+// 环境变量覆盖机制改写）。这里不再直接读 os.Getenv，避免与 viper 形成两条
+// 互不感知的配置链。
+func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, mediaOpts MediaOptions, swaggerOpts SwaggerOptions) *gin.Engine {
 	r := gin.New()
 	r.Use(apimw.RequestContext())
 	r.Use(apimw.ObserveHTTP())
@@ -93,27 +96,24 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, s
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	registerSwaggerRoutes(r, swaggerOpts)
 
-	uploadDir := os.Getenv("MEDIA_UPLOAD_DIR")
+	uploadDir := mediaOpts.UploadDir
 	if uploadDir == "" {
 		uploadDir = filepath.FromSlash("./data/uploads")
 	}
-	maxUploadMB := os.Getenv("MEDIA_MAX_UPLOAD_SIZE_MB")
-	publicBaseURL := os.Getenv("MEDIA_PUBLIC_BASE_URL")
-	maxFilenameBytes := os.Getenv("MEDIA_MAX_FILENAME_BYTES")
 
 	r.Static("/media/a", filepath.Join(uploadDir, "a"))
 
 	mediaRepo := repository.NewMediaRepository(db)
-	mediaCfg := service.MediaConfig{UploadDir: uploadDir}
-	if v := utils.ParseInt64(maxUploadMB); v > 0 {
-		mediaCfg.MaxUploadSizeMB = v
-	} else {
+	mediaCfg := service.MediaConfig{
+		UploadDir:        uploadDir,
+		MaxUploadSizeMB:  mediaOpts.MaxUploadSizeMB,
+		PublicBaseURL:    mediaOpts.PublicBaseURL,
+		MaxFilenameBytes: mediaOpts.MaxFilenameBytes,
+	}
+	if mediaCfg.MaxUploadSizeMB <= 0 {
 		mediaCfg.MaxUploadSizeMB = 50
 	}
-	mediaCfg.PublicBaseURL = publicBaseURL
-	if v := utils.ParseInt(maxFilenameBytes); v > 0 {
-		mediaCfg.MaxFilenameBytes = v
-	} else {
+	if mediaCfg.MaxFilenameBytes <= 0 {
 		mediaCfg.MaxFilenameBytes = 180
 	}
 	mediaSvc := service.NewMediaService(mediaRepo, mediaCfg)

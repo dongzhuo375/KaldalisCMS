@@ -67,6 +67,10 @@ func main() {
 
 // BootstrapApp 不仅测试连接，还会检查数据库是否完整且标记为已安装
 func BootstrapApp() error {
+	if len(AppConfig.Auth.Secret) == 0 {
+		return errors.New("jwt.secret 未配置：请通过 Setup 流程完成首次安装，或在生产环境注入 JWT_SECRET 环境变量")
+	}
+
 	dsn := GetDatabaseDSN()
 
 	db, err := repository.InitDB(dsn)
@@ -100,8 +104,15 @@ func BootstrapApp() error {
 		Description: AppConfig.Swagger.Description,
 	}
 
+	mediaOpts := router.MediaOptions{
+		UploadDir:        AppConfig.Media.UploadDir,
+		MaxUploadSizeMB:  AppConfig.Media.MaxUploadSizeMB,
+		PublicBaseURL:    AppConfig.Media.PublicBaseURL,
+		MaxFilenameBytes: AppConfig.Media.MaxFilenameBytes,
+	}
+
 	// --- 启动应用路由 ---
-	r := router.NewAppRouter(db, AppConfig.Auth, enforcer, swaggerOpts)
+	r := router.NewAppRouter(db, AppConfig.Auth, enforcer, mediaOpts, swaggerOpts)
 
 	routerManager.Switch(r)
 	log.Printf("系统正常运行中 [业务模式] (APP MODE) - 站点名称: %s", setting.SiteName)
