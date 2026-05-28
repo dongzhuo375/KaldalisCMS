@@ -2,6 +2,7 @@ package main
 
 import (
 	"KaldalisCMS/internal/infra/auth"
+	"KaldalisCMS/pkg/security"
 	"fmt"
 	"log"
 	"os"
@@ -60,6 +61,21 @@ func InitConfig() {
 	v.SetDefault("swagger.version", "dev")
 	v.SetDefault("swagger.description", "KaldalisCMS backend API documentation")
 
+	// JWT 业务常量默认值（jwt.secret 故意不设默认：要么 Setup 生成，要么生产 env 注入）
+	v.SetDefault("jwt.ttl", "24h")
+	v.SetDefault("jwt.auth_cookie", "kaldalis_auth")
+	v.SetDefault("jwt.csrf_cookie", "kaldalis_csrf")
+	v.SetDefault("jwt.role_cookie", "kaldalis_role")
+	v.SetDefault("jwt.path", "/")
+	v.SetDefault("jwt.same_site", 2) // http.SameSiteLaxMode
+	v.SetDefault("jwt.secure", false)
+
+	// Media 业务常量默认值
+	v.SetDefault("media.upload_dir", "./data/uploads")
+	v.SetDefault("media.max_upload_size_mb", 50)
+	v.SetDefault("media.public_base_url", "")
+	v.SetDefault("media.max_filename_bytes", 180)
+
 	if err := v.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); ok {
 			log.Println("[CONFIG] 未找到配置文件，将使用默认值并准备进入 Setup 模式。")
@@ -72,6 +88,9 @@ func InitConfig() {
 
 	v.AutomaticEnv()
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	// 显式绑定生产环境会用到的敏感字段，避免某些 viper 版本/调用路径下
+	// AutomaticEnv 对嵌套键失效。
+	_ = v.BindEnv("jwt.secret", "JWT_SECRET")
 
 	if err := v.Unmarshal(&AppConfig); err != nil {
 		log.Fatalf("[CONFIG] 解析失败: %v", err)
@@ -87,15 +106,14 @@ func InitConfig() {
 
 	// 初始化 Auth
 	refinedAuth, err := auth.LoadConfig(v)
-	if err == nil {
+	if err != nil {
+		log.Printf("[CONFIG] 加载 jwt 配置失败: %v", err)
+	} else {
 		AppConfig.Auth = *refinedAuth
-		//检查是否使用了默认的弱密钥
-		defaultSecret := "AL3uaHdBI/zK/t0zfeXrFKb/7LOP8LECxp51j7pOo9PP7Ok99JceBQ8k4AZYlOE7tM8sV/55hPq/8I3WdzJi1w=="
-		if string(AppConfig.Auth.Secret) == defaultSecret {
-			log.Println("[SECURITY WARNING] 您正在使用默认的 JWT Secret，生产环境请务必通过环境变量 JWT_SECRET 修改！")
-		}
-		if len(AppConfig.Auth.Secret) < 32 {
-			log.Println("[SECURITY WARNING] JWT Secret 长度不足 32 字节，建议使用更长的密钥。")
+		if len(AppConfig.Auth.Secret) == 0 {
+			log.Println("[CONFIG] jwt.secret 未配置——首次安装会在 Setup 完成后自动生成；生产请通过 JWT_SECRET env 注入。")
+		} else if len(AppConfig.Auth.Secret) < 32 {
+			log.Println("[SECURITY WARNING] JWT Secret 长度不足 32 字节，建议使用 GenerateSecret 重置。")
 		}
 	}
 }
@@ -137,6 +155,17 @@ func SaveDatabaseConfig(host string, port int, user, pass, dbname string) error 
 	AppConfig.Database.SSLMode = "disable"
 	AppConfig.Database.TimeZone = "Asia/Shanghai"
 
+	// 首次安装时为 jwt.secret 生成强随机密钥并落盘；env(JWT_SECRET) 已存在则跳过。
+	if strings.TrimSpace(v.GetString("jwt.secret")) == "" {
+		secret, err := security.GenerateSecret()
+		if err != nil {
+			log.Printf("[CONFIG] 生成 jwt.secret 失败: %v", err)
+			return err
+		}
+		v.Set("jwt.secret", secret)
+		log.Println("[SETUP] 已为 jwt.secret 生成随机密钥并写入配置。")
+	}
+
 	configPath := "./cmd/configs/config.yaml"
 	_ = os.MkdirAll(filepath.Dir(configPath), 0755)
 
@@ -144,6 +173,13 @@ func SaveDatabaseConfig(host string, port int, user, pass, dbname string) error 
 	if err := v.WriteConfigAs(configPath); err != nil {
 		log.Printf("[CONFIG] 保存配置失败: %v", err)
 		return err
+	}
+
+	// 同步 AppConfig.Auth，让随后异步触发的 BootstrapApp 能用到刚生成的 secret。
+	if refined, err := auth.LoadConfig(v); err == nil {
+		AppConfig.Auth = *refined
+	} else {
+		log.Printf("[CONFIG] 写盘后刷新 auth 配置失败: %v", err)
 	}
 	return nil
 }
