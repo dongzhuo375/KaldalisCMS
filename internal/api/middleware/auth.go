@@ -3,7 +3,8 @@ package middleware
 import (
 	"KaldalisCMS/internal/api/errorx"
 	"KaldalisCMS/internal/core"
-	"KaldalisCMS/internal/infra/auth"
+	"KaldalisCMS/internal/utils"
+	"KaldalisCMS/pkg/auth"
 	"errors"
 
 	"github.com/gin-gonic/gin"
@@ -32,6 +33,12 @@ func OptionalAuth(sm core.SessionManager) gin.HandlerFunc {
 		c.Set(ctxUserIDKey, claims.UserID)
 		c.Set(ctxCsrfHashKey, claims.CsrfH)
 		c.Set(ctxUserRoleKey, claims.Role) // 新增: 将角色注入 Context
+
+		// 注入到标准 context.Context
+		rCtx := c.Request.Context()
+		rCtx = utils.WithUserID(rCtx, claims.UserID)
+		c.Request = c.Request.WithContext(rCtx)
+
 		c.Next()
 	}
 }

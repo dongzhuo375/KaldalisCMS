@@ -19,18 +19,27 @@ import (
 type PostService struct {
 	repo       core.PostRepository
 	authorizer core.PostAuthorizer
+	txMgr      core.TransactionManager
+	auditSvc   core.AuditService
 	// media is optional; when nil, reference sync is skipped.
 	media *MediaService
 }
 
 func NewPostService(repo core.PostRepository, authorizer core.PostAuthorizer) *PostService {
+	// For testing mostly. Not providing txMgr/auditSvc might cause nil pointer deref if they're used.
 	return &PostService{repo: repo, authorizer: authorizer}
 }
 
 // NewPostServiceWithMedia wires optional collaborators used by the post workflow.
 // Authorization is delegated to the injected authorizer so service code never hard-codes role names.
-func NewPostServiceWithMedia(repo core.PostRepository, media *MediaService, authorizer core.PostAuthorizer) *PostService {
-	return &PostService{repo: repo, media: media, authorizer: authorizer}
+func NewPostServiceWithMedia(repo core.PostRepository, media *MediaService, authorizer core.PostAuthorizer, txMgr core.TransactionManager, auditSvc core.AuditService) *PostService {
+	return &PostService{
+		repo:       repo,
+		media:      media,
+		authorizer: authorizer,
+		txMgr:      txMgr,
+		auditSvc:   auditSvc,
+	}
 }
 
 // ListPublicPosts returns only published posts.
@@ -205,6 +214,7 @@ func (s *PostService) UpdateAdminPost(ctx context.Context, id uint, patch entity
 // (admin can manage any post; regular users can only manage their own drafts).
 func (s *PostService) PublishAdminPost(ctx context.Context, id uint, actorUserID uint, actorRole string) error {
 	if err := s.authorizePostAction(ctx, actorRole, core.PostPermissionPublishPost); err != nil {
+		s.auditSvc.RecordAction(ctx, "PublishAdminPost", "Post", fmt.Sprintf("%d", id), "FAILURE", entity.RiskHigh, map[string]any{"reason": "unauthorized"})
 		return err
 	}
 
@@ -222,7 +232,21 @@ func (s *PostService) PublishAdminPost(ctx context.Context, id uint, actorUserID
 	post.Status = entity.StatusPublished
 	post.UpdatedAt = time.Now()
 
-	if err := s.repo.Update(ctx, post); err != nil {
+	err = s.txMgr.Do(ctx, func(tx any) error {
+		txRepo := s.repo.WithTx(tx)
+		if updateErr := txRepo.Update(ctx, post); updateErr != nil {
+			return updateErr
+		}
+
+		// Record Audit
+		if auditErr := s.auditSvc.RecordActionTx(ctx, tx, "PublishAdminPost", "Post", fmt.Sprintf("%d", id), "SUCCESS", entity.RiskHigh, nil); auditErr != nil {
+			log.Printf("[Audit] Failed to append outbox msg in tx: %v", auditErr)
+			return auditErr
+		}
+		return nil
+	})
+
+	if err != nil {
 		return normalizeServiceErrorWithOpMsg("post.publish.update", "persist publish status failed", err)
 	}
 

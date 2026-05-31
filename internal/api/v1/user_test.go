@@ -19,10 +19,10 @@ import (
 // --- fakes ---
 
 type fakeUserService struct {
-	createFn    func(ctx context.Context, u entity.User) error
-	verifyFn    func(ctx context.Context, username, password string) (entity.User, error)
-	loginFn     func(ctx context.Context, username, password string) (entity.User, error)
-	getByIDFn   func(ctx context.Context, id uint) (entity.User, error)
+	createFn  func(ctx context.Context, u entity.User) error
+	verifyFn  func(ctx context.Context, username, password string) (entity.User, error)
+	loginFn   func(ctx context.Context, username, password string) (entity.User, error)
+	getByIDFn func(ctx context.Context, id uint) (entity.User, error)
 }
 
 func (f *fakeUserService) CreateUser(ctx context.Context, u entity.User) error {

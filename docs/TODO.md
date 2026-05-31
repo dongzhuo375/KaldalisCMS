@@ -146,10 +146,10 @@
 - [x] 统一错误契约与 details 脱敏基线：`docs/ERROR_CONTRACT.md`
 
 当前差距（与工业目标对比）：
-- [ ] P0：缺统一 `AuditEvent` 事件模型（`event_id/occurred_at/actor/action/resource/result/risk_level/...`）。
-- [ ] P0：缺审计落库与检索能力（当前以访问日志为主，不等于审计轨）。
-- [ ] P0：缺 outbox 表/repo/worker，尚未实现“业务写入 + 事件写入”同事务原子性。
-- [ ] P0：缺关键事件同步兜底（异步失败时关键事件仍需同步落库）。
+- [x] P0：缺统一 `AuditEvent` 事件模型（`event_id/occurred_at/actor/action/resource/result/risk_level/...`）。
+- [x] P0：缺审计落库与检索能力（当前以访问日志为主，不等于审计轨）。
+- [x] P0：缺 outbox 表/repo/worker，尚未实现“业务写入 + 事件写入”同事务原子性。
+- [x] P0：缺关键事件同步兜底（异步失败时关键事件仍需同步落库）。
 - [ ] P1：缺审计查询 API、导出能力、告警基线与值班手册。
 - [ ] P2：缺不可篡改增强（append-only 约束、哈希链/签名校验）。
 
@@ -164,10 +164,10 @@
 分阶段施工与 DoD：
 
 阶段 1（P0，打地基）
-- [ ] 定义 `AuditEvent` 统一模型并冻结字段规范（含脱敏规则）。
-- [ ] 落地本地审计表与 outbox 表（最小可用）。
-- [ ] 核心写操作（user/post/media/setup）都能产出结构化事件并带 `request_id`。
-- [ ] DoD：单次请求可通过 `request_id` 串联 API 错误、访问日志、审计事件。
+- [x] 定义 `AuditEvent` 统一模型并冻结字段规范（含脱敏规则）。
+- [x] 落地本地审计表与 outbox 表（最小可用）。
+- [x] 核心写操作（user/post/media/setup）都能产出结构化事件并带 `request_id`。
+- [x] DoD：单次请求可通过 `request_id` 串联 API 错误、访问日志、审计事件。
 
 阶段 2（P1，一致性与覆盖）
 - [ ] 在 `post/media/user/setup` service 层完成 P0 事件清单全覆盖（成功/失败都记录）。

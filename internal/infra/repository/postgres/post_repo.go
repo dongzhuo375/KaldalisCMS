@@ -108,6 +108,14 @@ func NewPostRepository(db *gorm.DB) *PostRepository {
 	return &PostRepository{db: db}
 }
 
+func (r *PostRepository) WithTx(tx any) core.PostRepository {
+	txDB, ok := tx.(*gorm.DB)
+	if !ok {
+		return r
+	}
+	return &PostRepository{db: txDB}
+}
+
 //根据core/error.go,主要处理未找到数据和重复错误，未知错误返回InternalError
 
 func (r *PostRepository) GetAll(ctx context.Context) ([]entity.Post, error) {

@@ -1,8 +1,8 @@
 package model
 
 import (
-	"time"
 	"gorm.io/gorm"
+	"time"
 )
 
 type Tag struct {
@@ -21,7 +21,7 @@ type Tag struct {
 	Slug string `gorm:"unique;not null;check:char_length(TRIM(slug)) > 0" json:"slug"`
 
 	// 4. 反向关联文章 (多对多)
-	//  重点：建议加 json:"-" 
+	//  重点：建议加 json:"-"
 	// 原因 A: 防止 JSON 序列化死循环 (Post -> Tags -> Posts -> Tags ...)
 	// 原因 B: 获取标签列表时，通常不需要把每个标签下的几百篇文章都查出来，太慢
 	Posts []Post `gorm:"many2many:post_tags;" json:"-"`

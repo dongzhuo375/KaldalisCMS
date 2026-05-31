@@ -7,6 +7,7 @@ import (
 )
 
 type PostRepository interface {
+	WithTx(tx any) PostRepository
 	GetByID(ctx context.Context, id uint) (entity.Post, error)
 	GetPublishedByID(ctx context.Context, id uint) (entity.Post, error)
 	GetDraftByIDAndAuthor(ctx context.Context, id uint, authorID uint) (entity.Post, error)
@@ -66,4 +67,25 @@ type CategoryRepository interface {
 	IsSlugExists(ctx context.Context, slug string) (bool, error)
 	Update(ctx context.Context, category entity.Category) (entity.Category, error)
 	Delete(ctx context.Context, id uint) error
+}
+
+// AuditRepository defines the interface for audit event persistence.
+type AuditRepository interface {
+	Create(ctx context.Context, event *entity.AuditEvent) error
+	CreateBatch(ctx context.Context, events []*entity.AuditEvent) error
+}
+
+type TransactionManager interface {
+	Do(ctx context.Context, fn func(tx any) error) error
+}
+
+// OutboxRepository defines the interface for transactional outbox persistence.
+type OutboxRepository interface {
+	WithTx(tx any) OutboxRepository // Returns a new repo instance bound to the tx
+	Create(ctx context.Context, msg *entity.OutboxMessage) error
+	// FetchPending returns up to limit messages. Implementations should use FOR UPDATE SKIP LOCKED.
+	FetchPending(ctx context.Context, limit int) ([]entity.OutboxMessage, error)
+	MarkProcessed(ctx context.Context, ids []uint) error
+	MarkFailed(ctx context.Context, id uint, errReason string) error
+	GetDBTracker() any // Allows service layer to get the underlying DB for transactions
 }
