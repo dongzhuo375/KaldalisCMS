@@ -18,8 +18,19 @@ func NewAuditRepository(db *gorm.DB) core.AuditRepository {
 	return &auditRepository{db: db}
 }
 
-func toAuditModel(e *entity.AuditEvent) *model.AuditEvent {
-	metaJSON, _ := json.Marshal(e.Meta)
+func (r *auditRepository) WithTx(tx any) core.AuditRepository {
+	txDB, ok := tx.(*gorm.DB)
+	if !ok {
+		panic("auditRepository.WithTx: tx must be *gorm.DB")
+	}
+	return &auditRepository{db: txDB}
+}
+
+func toAuditModel(e *entity.AuditEvent) (*model.AuditEvent, error) {
+	metaJSON, err := json.Marshal(e.Meta)
+	if err != nil {
+		return nil, err
+	}
 	return &model.AuditEvent{
 		EventID:      e.EventID,
 		OccurredAt:   e.OccurredAt,
@@ -32,11 +43,14 @@ func toAuditModel(e *entity.AuditEvent) *model.AuditEvent {
 		Meta:         metaJSON,
 		RequestID:    e.RequestID,
 		IP:           e.IP,
-	}
+	}, nil
 }
 
 func (r *auditRepository) Create(ctx context.Context, event *entity.AuditEvent) error {
-	m := toAuditModel(event)
+	m, err := toAuditModel(event)
+	if err != nil {
+		return err
+	}
 	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
 		return err
 	}
@@ -50,7 +64,11 @@ func (r *auditRepository) CreateBatch(ctx context.Context, events []*entity.Audi
 	}
 	models := make([]*model.AuditEvent, 0, len(events))
 	for _, e := range events {
-		models = append(models, toAuditModel(e))
+		m, err := toAuditModel(e)
+		if err != nil {
+			return err
+		}
+		models = append(models, m)
 	}
 	return r.db.WithContext(ctx).Create(&models).Error
 }

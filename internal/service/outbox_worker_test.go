@@ -10,8 +10,21 @@ import (
 	"KaldalisCMS/internal/core/entity"
 )
 
+// fakeTxMgr is a minimal TransactionManager that executes the callback directly with a dummy tx value.
+type fakeTxMgr struct {
+	doFn func(ctx context.Context, fn func(tx any) error) error
+}
+
+func (f *fakeTxMgr) Do(ctx context.Context, fn func(tx any) error) error {
+	if f.doFn != nil {
+		return f.doFn(ctx, fn)
+	}
+	return fn("mock-tx")
+}
+
 func TestOutboxWorker_ProcessPending(t *testing.T) {
 	ctx := context.Background()
+	dummyTxMgr := &fakeTxMgr{}
 
 	t.Run("success_audit_log", func(t *testing.T) {
 		validEvent := entity.AuditEvent{Action: "TEST", ResourceID: "123"}
@@ -40,7 +53,7 @@ func TestOutboxWorker_ProcessPending(t *testing.T) {
 			return nil
 		}
 
-		worker := NewOutboxWorker(mockOutbox, mockAudit, 10)
+		worker := NewOutboxWorker(mockOutbox, mockAudit, dummyTxMgr, 10)
 		err := worker.ProcessPending(ctx)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -75,7 +88,7 @@ func TestOutboxWorker_ProcessPending(t *testing.T) {
 			return nil
 		}
 
-		worker := NewOutboxWorker(mockOutbox, mockAudit, 10)
+		worker := NewOutboxWorker(mockOutbox, mockAudit, dummyTxMgr, 10)
 		err := worker.ProcessPending(ctx)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -101,7 +114,7 @@ func TestOutboxWorker_ProcessPending(t *testing.T) {
 			return nil
 		}
 
-		worker := NewOutboxWorker(mockOutbox, &fakeAuditRepo{}, 10)
+		worker := NewOutboxWorker(mockOutbox, &fakeAuditRepo{}, dummyTxMgr, 10)
 		err := worker.ProcessPending(ctx)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -135,7 +148,7 @@ func TestOutboxWorker_ProcessPending(t *testing.T) {
 			},
 		}
 
-		worker := NewOutboxWorker(mockOutbox, mockAudit, 10)
+		worker := NewOutboxWorker(mockOutbox, mockAudit, dummyTxMgr, 10)
 		err := worker.ProcessPending(ctx)
 		if err != expectedErr {
 			t.Fatalf("expected error %v, got %v", expectedErr, err)
@@ -145,7 +158,7 @@ func TestOutboxWorker_ProcessPending(t *testing.T) {
 
 func TestOutboxWorker_StartSelect(t *testing.T) {
 	// Simple test to ensure Start doesn't panic and respects context cancellation
-	worker := NewOutboxWorker(&fakeOutboxRepo{}, &fakeAuditRepo{}, 10)
+	worker := NewOutboxWorker(&fakeOutboxRepo{}, &fakeAuditRepo{}, &fakeTxMgr{}, 10)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	worker.Start(ctx, 1*time.Millisecond)

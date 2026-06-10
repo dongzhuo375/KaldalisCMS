@@ -71,6 +71,7 @@ type CategoryRepository interface {
 
 // AuditRepository defines the interface for audit event persistence.
 type AuditRepository interface {
+	WithTx(tx any) AuditRepository // Returns a new repo instance bound to the tx
 	Create(ctx context.Context, event *entity.AuditEvent) error
 	CreateBatch(ctx context.Context, events []*entity.AuditEvent) error
 }

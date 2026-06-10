@@ -56,10 +56,17 @@ func (f *fakeOutboxRepo) GetDBTracker() any {
 }
 
 type fakeAuditRepo struct {
+	withTxFn      func(tx any) core.AuditRepository
 	createFn      func(ctx context.Context, event *entity.AuditEvent) error
 	createBatchFn func(ctx context.Context, events []*entity.AuditEvent) error
 }
 
+func (f *fakeAuditRepo) WithTx(tx any) core.AuditRepository {
+	if f.withTxFn != nil {
+		return f.withTxFn(tx)
+	}
+	return f
+}
 func (f *fakeAuditRepo) Create(ctx context.Context, event *entity.AuditEvent) error {
 	if f.createFn != nil {
 		return f.createFn(ctx, event)

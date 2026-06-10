@@ -22,7 +22,7 @@ func NewOutboxRepository(db *gorm.DB) core.OutboxRepository {
 func (r *outboxRepository) WithTx(tx any) core.OutboxRepository {
 	txDB, ok := tx.(*gorm.DB)
 	if !ok {
-		return r
+		panic("outboxRepository.WithTx: tx must be *gorm.DB")
 	}
 	return &outboxRepository{db: txDB}
 }

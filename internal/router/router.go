@@ -157,7 +157,7 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, m
 	categoryService := service.NewCategoryService(categoryRepo)
 	categoryAPI := v1.NewCategoryAPI(categoryService)
 
-	outboxWorker := service.NewOutboxWorker(outboxRepo, auditRepo, 100)
+	outboxWorker := service.NewOutboxWorker(outboxRepo, auditRepo, txManager, 100)
 	outboxWorker.Start(context.Background(), 5*time.Second)
 
 	userRepo := repository.NewUserRepository(db)
