@@ -35,7 +35,7 @@ func InitDB(dsn string) (*gorm.DB, error) {
 	// --- 核心校验：确保连上的库就是我们要的那个 ---
 	var currentDB string
 	db.Raw("SELECT current_database()").Scan(&currentDB)
-	
+
 	if expectedDB != "" && currentDB != expectedDB {
 		// 彻底关闭这个错误的连接
 		if sqlDB, err := db.DB(); err == nil {
@@ -56,6 +56,8 @@ func InitDB(dsn string) (*gorm.DB, error) {
 		&model2.SystemSetting{},
 		&model2.MediaAsset{},
 		&model2.PostAsset{},
+		&model2.AuditEvent{},
+		&model2.SystemOutbox{},
 	)
 	if err != nil {
 		log.Printf("Failed to auto-migrate database: %v", err)

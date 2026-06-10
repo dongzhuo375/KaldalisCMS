@@ -11,8 +11,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-var ErrNoToken = errors.New("no token found")
-
 type Config struct {
 	Secret     []byte // 业务直接用 bytes
 	TTL        time.Duration
@@ -31,7 +29,7 @@ type rawConfig struct {
 	TTL        time.Duration `mapstructure:"ttl"`
 	AuthCookie string        `mapstructure:"auth_cookie"`
 	CSRFCookie string        `mapstructure:"csrf_cookie"`
-	RoleCookie string 		 `mapstructure:"role_cookie"`
+	RoleCookie string        `mapstructure:"role_cookie"`
 	Path       string        `mapstructure:"path"`
 	Domain     string        `mapstructure:"domain"`
 	Secure     bool          `mapstructure:"secure"`
@@ -82,7 +80,7 @@ func NewSessionManager(cfg Config) *SessionManager {
 }
 
 // EstablishSession 封装了登录时同时设置 JWT 和 CSRF Cookie 的逻辑
-func (m *SessionManager) EstablishSession(w http.ResponseWriter, userID uint ,role string) error {
+func (m *SessionManager) EstablishSession(w http.ResponseWriter, userID uint, role string) error {
 	csrf := security.GenerateToken()
 	token, err := auth.GenerateHashCSRF(userID, role, m.cfg.Secret, m.cfg.TTL, csrf)
 
@@ -149,7 +147,7 @@ func (m *SessionManager) Authenticate(r *http.Request) (*auth.CustomClaims, erro
 	}
 
 	if token == "" {
-		return nil, ErrNoToken
+		return nil, auth.ErrNoToken
 	}
 
 	// 校验 Token（使用内部持有的 Secret）
@@ -187,4 +185,3 @@ func (m *SessionManager) GetTTL() time.Duration {
 func (m *SessionManager) GetRoleCookieName() string {
 	return m.cfg.RoleCookie
 }
-

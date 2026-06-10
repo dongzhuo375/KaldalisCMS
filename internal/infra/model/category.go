@@ -1,8 +1,8 @@
 package model
 
 import (
-	"time"
 	"gorm.io/gorm"
+	"time"
 )
 
 type Category struct {
@@ -20,7 +20,7 @@ type Category struct {
 	// 用于 URL (例如: /category/tech)
 	// check: 禁止空 Slug
 	Slug string `gorm:"unique;not null;check:char_length(TRIM(slug)) > 0" json:"slug"`
-    
+
 	// 4. (可选建议) 关联文章
 	// 如果你需要查询 "这个分类下有哪些文章"，可以加这个字段
 	// json:"-" 建议默认隐藏，防止查询分类列表时把所有文章都带出来，导致数据量爆炸

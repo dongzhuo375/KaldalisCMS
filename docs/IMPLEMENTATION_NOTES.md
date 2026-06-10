@@ -293,3 +293,49 @@ swagger:
 Set-Location -Path D:\project\KaldalisCMS
 go generate -tags swagger ./internal/docs
 ```
+
+---
+
+## 审计与日志双轨体系 (Dual-Track Logging) - [2026-05-30 新增]
+
+为了满足日常排障与高级安全审计的双重需求，系统沉淀了一套高可靠、低侵入的双流日志采集体系。
+
+### 上下文截取器 ContextExtractor
+在入口中间件级（如`observability.go`, `auth.go`）将 `request_id`, `client_ip`, 当前 `user_id` 解构并注入标准的原生态 `context.Context` 中。
+这样保证了 Service 领域层不会对接入层的 Web 框架产生耦合，并且在写审计时能随时补齐“谁在何时何地做了什么”中“谁与何地”的信息。
+
+代表文件：
+- `internal/utils/context_extractor.go`
+
+### Transactional Outbox 事务发件箱集成
+所有业务状态的修改以及行为副作用审计生成，均包裹于同一物理库的强事务提交下，彻底解决“业务落库成功，审计 MQ/落地失败”或“业务落库失败，审计事件提前扩散”的幽灵事件幻觉。
+
+为此封装了对 Service 友好的管理器接口：
+```go
+// core 级抛出的标准合约边界，解耦 GORM 细节
+type TransactionManager interface {
+    Do(ctx context.Context, fn func(tx any) error) error
+}
+```
+
+代表文件：
+- `internal/infra/repository/postgres/tx_manager.go`
+- `internal/service/post_service.go` (以发布文章工作流集成举例)
+
+### 异步 Worker 与互斥消费锁
+引入了一个每几秒唤醒的后台守护协程 `OutboxWorker`：
+1. 扫描 `system_outbox` 表中的离线消息投递项。
+2. 借由底层的 `FOR UPDATE SKIP LOCKED`，保障即便在多 Pod 甚至 K8S HPA 弹性扩容的分布式部署下，依然不会发生争抢或重复消费。
+3. 消费成功后对发件箱状态做标记或删除。
+
+代表文件：
+- `internal/service/outbox_worker.go`
+- `internal/infra/repository/postgres/outbox_repo.go`
+
+### 风险定级与兜底策略 (Fallback for CRITICAL risk)
+审计模型中定义了严格的四级威胁体系（LOW/MEDIUM/HIGH/CRITICAL）。
+当 `AuditService` 评定该行为被标识为 `CRITICAL` 级别，比如严重的数据抹除等破坏性行为，系统不等待 Outbox 延迟消费，而会在双写发件箱之外立即执行同步高危告警日志（Fallback）。以便运维值班人员第一秒感知问题。
+
+代表文件：
+- `internal/core/entity/audit.go`
+- `internal/service/audit_service.go`

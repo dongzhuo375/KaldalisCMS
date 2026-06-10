@@ -49,3 +49,13 @@ type CategoryService interface {
 	Update(ctx context.Context, category entity.Category) (entity.Category, error)
 	Delete(ctx context.Context, id uint) error
 }
+
+// AuditService defines the methods for logging audit events.
+type AuditService interface {
+	// RecordActionTx records an audit event within an existing transaction.
+	RecordActionTx(ctx context.Context, tx any, action string, resourceType string, resourceID string, result string, riskLevel entity.RiskLevel, meta map[string]any) error
+
+	// RecordAction is for direct recording without an existing transaction wrapper (usually not recommended,
+	// unless standalone). Falls back to standard Tx.
+	RecordAction(ctx context.Context, action string, resourceType string, resourceID string, result string, riskLevel entity.RiskLevel, meta map[string]any) error
+}

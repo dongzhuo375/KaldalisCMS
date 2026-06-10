@@ -75,18 +75,18 @@ func TestToPostResponse_Nil(t *testing.T) {
 func TestToPostResponse_FullMapping(t *testing.T) {
 	catID := uint(9)
 	p := &entity.Post{
-		ID:        1,
-		Title:     "t",
-		Slug:      "t",
-		Content:   "c",
-		Cover:     "/c.png",
-		Status:    entity.StatusPublished,
-		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		UpdatedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
-		Author:    entity.User{ID: 5, Username: "alice"},
+		ID:         1,
+		Title:      "t",
+		Slug:       "t",
+		Content:    "c",
+		Cover:      "/c.png",
+		Status:     entity.StatusPublished,
+		CreatedAt:  time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		UpdatedAt:  time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		Author:     entity.User{ID: 5, Username: "alice"},
 		CategoryID: &catID,
-		Category:  entity.Category{ID: 9, Name: "tech"},
-		Tags:      []entity.Tag{{ID: 10, Name: "go"}},
+		Category:   entity.Category{ID: 9, Name: "tech"},
+		Tags:       []entity.Tag{{ID: 10, Name: "go"}},
 	}
 	got := ToPostResponse(p)
 	if got.ID != 1 || got.Title != "t" || got.Status != entity.StatusPublished {

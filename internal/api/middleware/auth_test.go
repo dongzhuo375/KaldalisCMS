@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"KaldalisCMS/internal/infra/auth"
 	pkgauth "KaldalisCMS/pkg/auth"
 
 	"github.com/gin-gonic/gin"
@@ -66,7 +65,7 @@ func TestOptionalAuth_InjectsClaims(t *testing.T) {
 
 func TestOptionalAuth_NoTokenPassesThrough(t *testing.T) {
 	sm := &fakeSession{authFn: func(r *http.Request) (*pkgauth.CustomClaims, error) {
-		return nil, auth.ErrNoToken
+		return nil, pkgauth.ErrNoToken
 	}}
 	r := gin.New()
 	r.Use(OptionalAuth(sm))

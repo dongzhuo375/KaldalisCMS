@@ -16,17 +16,17 @@ import (
 
 func TestSanitizeFilename(t *testing.T) {
 	cases := []struct {
-		name    string
-		input   string
+		name     string
+		input    string
 		maxBytes int
-		wantExt string
-		wantErr bool
-		check   func(t *testing.T, stored string)
+		wantExt  string
+		wantErr  bool
+		check    func(t *testing.T, stored string)
 	}{
 		{
 			// Ext is lowercased but stem keeps original case.
 			// TrimSuffix is case-sensitive, so "photo.JPG" - ".jpg" is a no-op and the original case survives in the stem.
-			name: "lowercase extension",
+			name:  "lowercase extension",
 			input: "photo.jpg", maxBytes: 100, wantExt: ".jpg",
 			check: func(t *testing.T, s string) {
 				if s != "photo.jpg" {
@@ -35,7 +35,7 @@ func TestSanitizeFilename(t *testing.T) {
 			},
 		},
 		{
-			name: "spaces and special chars replaced",
+			name:  "spaces and special chars replaced",
 			input: "my file (1).png", maxBytes: 100, wantExt: ".png",
 			check: func(t *testing.T, s string) {
 				if strings.ContainsAny(s, " ()") {
@@ -44,7 +44,7 @@ func TestSanitizeFilename(t *testing.T) {
 			},
 		},
 		{
-			name: "no extension defaults to .bin",
+			name:  "no extension defaults to .bin",
 			input: "README", maxBytes: 100, wantExt: ".bin",
 			check: func(t *testing.T, s string) {
 				if !strings.HasSuffix(s, ".bin") {
@@ -53,13 +53,13 @@ func TestSanitizeFilename(t *testing.T) {
 			},
 		},
 		{
-			name:    "empty rejected",
-			input:   "   ",
+			name:     "empty rejected",
+			input:    "   ",
 			maxBytes: 100,
-			wantErr: true,
+			wantErr:  true,
 		},
 		{
-			name: "overlong truncated",
+			name:  "overlong truncated",
 			input: strings.Repeat("a", 500) + ".png", maxBytes: 30, wantExt: ".png",
 			check: func(t *testing.T, s string) {
 				if len(s) > 30 {
@@ -71,7 +71,7 @@ func TestSanitizeFilename(t *testing.T) {
 			},
 		},
 		{
-			name: "all invalid chars → uuid stem",
+			name:  "all invalid chars → uuid stem",
 			input: "@@@.png", maxBytes: 100, wantExt: ".png",
 			check: func(t *testing.T, s string) {
 				if !strings.HasSuffix(s, ".png") {
@@ -280,7 +280,9 @@ func TestMediaService_List_RepoErrorNormalized(t *testing.T) {
 
 type fakeMediaRepoNoOp struct{}
 
-func (fakeMediaRepoNoOp) Create(ctx context.Context, asset *entity.MediaAsset) error { panic("not impl") }
+func (fakeMediaRepoNoOp) Create(ctx context.Context, asset *entity.MediaAsset) error {
+	panic("not impl")
+}
 func (fakeMediaRepoNoOp) GetByID(ctx context.Context, id uint) (entity.MediaAsset, error) {
 	panic("not impl")
 }

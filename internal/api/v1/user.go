@@ -38,7 +38,7 @@ func (api *UserAPI) RegisterRoutes(router *gin.RouterGroup) {
 func (api *UserAPI) GetProfile(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {
-		// Middleware already handles 401 if it's required, 
+		// Middleware already handles 401 if it's required,
 		// but OptionalAuth might let it through.
 		errorx.RespondError(c, http.StatusUnauthorized, core.CodeUnauthorized, "unauthorized", nil)
 		return

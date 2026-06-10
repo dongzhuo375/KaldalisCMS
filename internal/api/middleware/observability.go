@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"KaldalisCMS/internal/api/errorx"
+	"KaldalisCMS/internal/utils"
 	"fmt"
 	"log"
 	"time"
@@ -44,6 +45,13 @@ func RequestContext() gin.HandlerFunc {
 			requestID = uuid.NewString()
 		}
 		c.Set(errorx.CtxRequestIDKey, requestID)
+
+		// 注入到标准 context.Context，供 service 层提取
+		ctx := c.Request.Context()
+		ctx = utils.WithRequestID(ctx, requestID)
+		ctx = utils.WithClientIP(ctx, c.ClientIP())
+		c.Request = c.Request.WithContext(ctx)
+
 		c.Writer.Header().Set(errorx.HeaderRequestID, requestID)
 		c.Next()
 	}

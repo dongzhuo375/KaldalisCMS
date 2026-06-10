@@ -137,7 +137,14 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, m
 
 	postRepo := repository.NewPostRepository(db)
 	postAuthorizer := auth.NewCasbinPostAuthorizer(enforcer)
-	postService := service.NewPostServiceWithMedia(postRepo, mediaSvc, postAuthorizer)
+
+	auditRepo := repository.NewAuditRepository(db)
+	outboxRepo := repository.NewOutboxRepository(db)
+	auditSvc := service.NewAuditService(outboxRepo, auditRepo)
+	txManager := repository.NewTransactionManager(db)
+
+	postService := service.NewPostServiceWithMedia(postRepo, mediaSvc, postAuthorizer, txManager, auditSvc)
+
 	publicPostAPI := v1.NewPublicPostAPI(postService)
 	adminPostAPI := v1.NewAdminPostAPI(postService)
 	ensurePostWorkflowPolicies(enforcer)
@@ -149,6 +156,9 @@ func NewAppRouter(db *gorm.DB, authCfg auth.Config, enforcer *casbin.Enforcer, m
 	categoryRepo := repository.NewCategoryRepository(db)
 	categoryService := service.NewCategoryService(categoryRepo)
 	categoryAPI := v1.NewCategoryAPI(categoryService)
+
+	outboxWorker := service.NewOutboxWorker(outboxRepo, auditRepo, txManager, 100)
+	outboxWorker.Start(context.Background(), 5*time.Second)
 
 	userRepo := repository.NewUserRepository(db)
 	userService := service.NewUserService(userRepo)
